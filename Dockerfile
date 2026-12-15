@@ -1,6 +1,6 @@
 # Build binaries with goreleaser first (make build/docker); the web UI is
 # embedded in the binary, so the image needs nothing else.
-FROM --platform=$BUILDPLATFORM busybox:1.38.0@sha256:2d0d9169fc0a3269ef05f24de738404f8dea709fa115a63d6c24190d6a452082 AS build
+FROM --platform=$BUILDPLATFORM busybox:1.38.0@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 AS build
 ARG TARGETOS
 ARG TARGETARCH
 COPY dist/family-tab_${TARGETOS}_${TARGETARCH}/family-tab /family-tab
