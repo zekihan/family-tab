@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   addDays, addMonths, adjustedSchedule, buildSchedule, clampedDate, compareDates, computeLedger, daysInMonth,
   defaultInstallmentStart, dueShortcuts, firstPaydayOnOrAfter, formatAmountInput, formatTRY, installmentPreview,
@@ -128,8 +128,8 @@ test("credit covers a later purchase and stays with the person who paid", () => 
   assert.equal(after.home.leftToPay, 100);
 });
 
-test("TRY amount input round-trips all representable entry amounts", () => {
-  fc.assert(fc.property(fc.integer({ min: 1, max: MAX_AMOUNT_MINOR }), minor => {
+test("TRY amount input round-trips all representable entry amounts", async () => {
+  await fc.assert(fc.property(fc.integer({ min: 1, max: MAX_AMOUNT_MINOR }), minor => {
     assert.deepEqual(parseAmount(formatAmountInput(minor)), { ok: true, minor });
   }), { numRuns: 300 });
 });
@@ -138,8 +138,8 @@ const installment = {
   ...purchase, plan: "installments", firstDue: "2025-09-30", dueDay: 31,
 } as const;
 
-test("installments sum to the total and spread the remainder over the first entries", () => {
-  fc.assert(fc.property(
+test("installments sum to the total and spread the remainder over the first entries", async () => {
+  await fc.assert(fc.property(
     fc.integer({ min: 2, max: 120 }),
     fc.integer({ min: 0, max: MAX_AMOUNT_MINOR - 120 }),
     (count, extra) => {
@@ -186,8 +186,8 @@ const recordsArb = fc.record({
   } satisfies Partial<Records>);
 });
 
-test("allocation is bounded by receipts, debt includes shortfall, and credit excludes unpaid purchases", () => {
-  fc.assert(fc.property(recordsArb, records => {
+test("allocation is bounded by receipts, debt includes shortfall, and credit excludes unpaid purchases", async () => {
+  await fc.assert(fc.property(recordsArb, records => {
     const view = computeLedger(records, today);
     const balance = view.balances.mom;
     let allocated = 0;
