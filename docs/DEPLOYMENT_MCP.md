@@ -2,7 +2,7 @@
 
 Status — homelab configuration for the MCP endpoint
 
-This document lists what the homelab must configure so the buyer's Claude, Codex and ChatGPT can reach `/mcp`. The homelab is a separate repository; nothing here is applied by this repo. The behavior is in [DESIGN.md](DESIGN.md) section 7 and the wire details in [PROTOCOL.md](PROTOCOL.md) sections 5 and 9.
+This document lists what the homelab must configure so the buyer's Claude and ChatGPT can reach `/mcp`. The homelab is a separate repository; nothing here is applied by this repo. The behavior is in [DESIGN.md](DESIGN.md) section 7 and the wire details in [PROTOCOL.md](PROTOCOL.md) sections 5 and 9.
 
 ## 1. Authelia client
 
@@ -33,11 +33,10 @@ Add a second OIDC client next to the PWA's. It is confidential, because Claude's
   - `access_token`: 1 hour
   - `refresh_token`: 30 days
 
-Codex and ChatGPT each get their own client, so one can be revoked without the others. They match the client above except for these keys:
+ChatGPT gets its own client, so either can be revoked without the other. It matches the client above except for these keys:
 
 | Client | Redirect URI | Authentication |
 | --- | --- | --- |
-| `family-tab-codex` | `http://localhost:33418/callback` | `public: true`, `token_endpoint_auth_method: none`, no secret |
 | `family-tab-chatgpt` | `https://chatgpt.com/connector_platform_oauth_redirect` | `client_secret_post`, hash in `OIDC_CLIENT_FAMILY_TAB_CHATGPT_HASH` |
 
 The ChatGPT client also needs the `profile` and `email` scopes: ChatGPT requests the OpenID Connect scopes the provider advertises, and Authelia rejects a request for a scope the client lacks.
@@ -48,7 +47,7 @@ Add `OIDC_CLIENT_FAMILY_TAB_MCP_HASH` to the SOPS-encrypted secret and to the Au
 
 ## 3. Family Tab app
 
-Set `MCP_CLIENT_ID=family-tab-mcp,family-tab-codex,family-tab-chatgpt` in the app's environment. It is a comma-separated list of the clients whose tokens are accepted. Leave `MCP_AUDIENCE` unset unless the public URL differs from the audience above. With `MCP_CLIENT_ID` empty, `/mcp` is disabled.
+Set `MCP_CLIENT_ID=family-tab-mcp,family-tab-chatgpt` in the app's environment. It is a comma-separated list of the clients whose tokens are accepted. Leave `MCP_AUDIENCE` unset unless the public URL differs from the audience above. With `MCP_CLIENT_ID` empty, `/mcp` is disabled.
 
 Add a test mirroring `apps/authelia/tests/test_native_family_tab.py` for the new client: its configuration, redirect URI, audience, signing algorithm, PKCE and lifespans.
 
@@ -61,21 +60,9 @@ In Claude, add a custom connector:
 
 Signing in then goes through Authelia as the buyer. Another identity is refused by the server even with a valid token.
 
-### Codex
-
-Add the server to `~/.codex/config.toml`, then run `codex mcp login family-tab` (`--no-browser` over SSH). Without `callback_url`, Codex appends a per-server suffix to the redirect URI and Authelia rejects it.
-
-```toml
-[mcp_servers.family-tab]
-url = "https://family-tab.noqer.com/mcp"
-[mcp_servers.family-tab.oauth]
-client_id = "family-tab-codex"
-callback_url = "http://localhost:33418/callback"
-```
-
 ### ChatGPT
 
-Add a custom MCP server with the URL above, the client ID `family-tab-chatgpt` and its secret. ChatGPT sends the secret with `client_secret_post`. Confirm that the redirect URI ChatGPT shows matches the client's.
+Add a custom MCP server with the URL above, the client ID `family-tab-chatgpt` and its secret. ChatGPT sends the secret with `client_secret_post`. Codex reaches the server through the ChatGPT account and needs no setup of its own. Confirm that the redirect URI ChatGPT shows matches the client's.
 
 ## 5. Check when setting up
 
