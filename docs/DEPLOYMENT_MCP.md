@@ -38,7 +38,9 @@ Codex and ChatGPT each get their own client, so one can be revoked without the o
 | Client | Redirect URI | Authentication |
 | --- | --- | --- |
 | `family-tab-codex` | `http://localhost:33418/callback` | `public: true`, `token_endpoint_auth_method: none`, no secret |
-| `family-tab-chatgpt` | `https://chatgpt.com/connector_platform_oauth_redirect` | `client_secret_basic`, hash in `OIDC_CLIENT_FAMILY_TAB_CHATGPT_HASH` |
+| `family-tab-chatgpt` | `https://chatgpt.com/connector_platform_oauth_redirect` | `client_secret_post`, hash in `OIDC_CLIENT_FAMILY_TAB_CHATGPT_HASH` |
+
+The ChatGPT client also needs the `profile` and `email` scopes: ChatGPT requests the OpenID Connect scopes the provider advertises, and Authelia rejects a request for a scope the client lacks.
 
 ## 2. Secret
 
@@ -73,7 +75,7 @@ callback_url = "http://localhost:33418/callback"
 
 ### ChatGPT
 
-Add a custom MCP server with the URL above, the client ID `family-tab-chatgpt`, its secret and `client_secret_basic`. Confirm that the redirect URI ChatGPT shows matches the client's.
+Add a custom MCP server with the URL above, the client ID `family-tab-chatgpt` and its secret. ChatGPT sends the secret with `client_secret_post`. Confirm that the redirect URI ChatGPT shows matches the client's.
 
 ## 5. Check when setting up
 
