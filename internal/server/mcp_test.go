@@ -127,11 +127,20 @@ func newMCPStack(t *testing.T) *mcpStack {
 	t.Cleanup(func() { _ = st.Close() })
 
 	authSvc, err := oidcauth.New(t.Context(), &oidcauth.Config[protocol.Me]{
-		HTTPClient: nil, SuccessPath: "/",
-		PublicURL: "https://tab.example/", Issuer: issuer.URL, ClientID: "family-tab",
-		ClientSecret: "secret", OwnerSubject: mcpBuyer, MCPClientID: mcpClientID,
-		MCPAudience: mcpAudience, AppName: "Family Tab", SessionCookie: "ft_session",
-		TransactionCookie: "ft_oidc_tx", CookieInsecure: false,
+		HTTPClient:        nil,
+		SuccessPath:       "/",
+		PublicURL:         "https://tab.example/",
+		Issuer:            issuer.URL,
+		ClientID:          "family-tab",
+		ClientSecret:      "secret",
+		OwnerSubject:      mcpBuyer,
+		MCPClientID:       "",
+		MCPClientIDs:      []string{mcpClientID},
+		MCPAudience:       mcpAudience,
+		AppName:           "Family Tab",
+		SessionCookie:     "ft_session",
+		TransactionCookie: "ft_oidc_tx",
+		CookieInsecure:    false,
 		Authorize: func(info oidcauth.IdentityInfo) (protocol.Me, bool) {
 			return protocol.Me{Subject: info.Subject, Name: info.Name, Email: info.Email},
 				info.Subject != ""

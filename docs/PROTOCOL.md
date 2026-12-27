@@ -130,7 +130,7 @@ Authenticated endpoints (without a valid session, `401` with error code `unauthe
 - It exists only when the environment variable `MCP_CLIENT_ID` is set. `MCP_AUDIENCE` defaults to `PUBLIC_URL + "/mcp"`.
 - It needs no `X-Family-Tab` header. It requires `Authorization: Bearer <JWT>` and answers a missing or bad token with `401` and `WWW-Authenticate: Bearer resource_metadata="<PUBLIC_URL>/.well-known/oauth-protected-resource"`, plus `error="invalid_token"` when a token was present.
 - The metadata document is `{ "resource": MCP_AUDIENCE, "authorization_servers": [OIDC_ISSUER], "bearer_methods_supported": ["header"], "scopes_supported": ["openid", "offline_access"] }`.
-- Token checks: signature against the issuer's JWKS, algorithm `RS256` only, `iss` equals the issuer, `aud` contains `MCP_AUDIENCE`, `exp` in the future (small skew), sane `nbf` and `iat`, `client_id` (or `azp`) equals `MCP_CLIENT_ID`, and (`iss`, `sub`) is the buyer. The `typ` header, when present, must be `at+jwt` or `application/at+jwt`. Tokens with a `nonce` claim (ID tokens) are rejected.
+- Token checks: signature against the issuer's JWKS, algorithm `RS256` only, `iss` equals the issuer, `aud` contains `MCP_AUDIENCE`, `exp` in the future (small skew), sane `nbf` and `iat`, `client_id` (or `azp`) is listed in the comma-separated `MCP_CLIENT_ID`, and (`iss`, `sub`) is the buyer. The `typ` header, when present, must be `at+jwt` or `application/at+jwt`. Tokens with a `nonce` claim (ID tokens) are rejected.
 - The session cookie is not accepted on `/mcp`, and bearer tokens are not accepted on `/api`.
 
 ```ts

@@ -82,7 +82,7 @@ func newTestAuthService(
 		},
 		HTTPClient: nil, PublicURL: "https://tab.example", Issuer: idp.Config.Issuer,
 		ClientID: idp.Config.ClientID, ClientSecret: idp.Config.ClientSecret,
-		OwnerSubject: idp.Config.Subject, MCPClientID: "", MCPAudience: "",
+		OwnerSubject: idp.Config.Subject, MCPClientID: "", MCPClientIDs: nil, MCPAudience: "",
 		AppName: "Family Tab", SessionCookie: "ft_session", TransactionCookie: "ft_oidc_tx",
 		SuccessPath: "/", CookieInsecure: false,
 	}, st.DB())

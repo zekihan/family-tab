@@ -2,6 +2,7 @@ package config
 
 import (
 	"maps"
+	"slices"
 	"testing"
 
 	"github.com/sethvargo/go-envconfig/v2"
@@ -29,7 +30,7 @@ func TestDefaults(t *testing.T) {
 
 	if cfg.ListenAddr != ":8080" || cfg.MetricsAddr != ":9090" || cfg.DBPath != "./family-tab.db" ||
 		cfg.BackupDir != "" ||
-		cfg.OIDCClientSecret != "" || cfg.MCPClientID != "" ||
+		cfg.OIDCClientSecret != "" || len(cfg.MCPClientIDs) != 0 ||
 		cfg.MCPAudience != "https://tab.example/mcp" || cfg.LogLevel.String() != "INFO" ||
 		cfg.BackupInterval.String() != "6h0m0s" || cfg.BackupKeep != 28 || cfg.CookieInsecure {
 		t.Fatalf("unexpected defaults: %+v", cfg)
@@ -150,6 +151,36 @@ func TestMCPAudience(t *testing.T) {
 
 			if cfg.MCPAudience != tc.want {
 				t.Fatalf("MCPAudience = %q, want %q", cfg.MCPAudience, tc.want)
+			}
+		})
+	}
+}
+
+func TestMCPClientIDs(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]struct {
+		value string
+		want  []string
+	}{
+		"empty":    {"", nil},
+		"single":   {"claude", []string{"claude"}},
+		"multiple": {"claude,codex, chatgpt", []string{"claude", "codex", "chatgpt"}},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg, err := load(
+				t.Context(),
+				envconfig.MapLookuper(baseEnv(map[string]string{"MCP_CLIENT_ID": test.value})),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !slices.Equal(cfg.MCPClientIDs, test.want) {
+				t.Errorf("MCPClientIDs = %q, want %q", cfg.MCPClientIDs, test.want)
 			}
 		})
 	}
