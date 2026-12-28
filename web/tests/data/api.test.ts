@@ -26,6 +26,18 @@ test("fetch client carries the same-origin credentials and custom header and dis
   await assert.rejects(api.receipts([]), { name: "ServerError", status: 403, code: "bad" } as Partial<ServerError>);
 });
 
+test("server errors are read in the flat and the nested format", async () => {
+  const failure = async (body: unknown) => {
+    const api = createApi(async () => Response.json(body, { status: 500 }));
+    return api.logout().then(() => assert.fail("logout succeeded"), (error: ServerError) => [error.code, error.message]);
+  };
+  assert.deepEqual(await failure({ error: "internal", message: "Flat" }), ["internal", "Flat"]);
+  assert.deepEqual(await failure({ error: { code: "internal", message: "Nested" } }), ["internal", "Nested"]);
+  for (const body of [{ error: null }, { error: {} }, {}, null]) {
+    assert.deepEqual(await failure(body), ["http_error", "Server returned HTTP 500."]);
+  }
+});
+
 test("lock fallback serializes work and releases the lock after failure", async () => {
   const events: string[] = [];
   const release = deferred<void>();

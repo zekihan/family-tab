@@ -103,7 +103,7 @@ Every committed sync receipt, including rejections and conflicts, is stored and 
 
 ## 5. HTTP API
 
-All `/api/*` requests must carry the header `X-Family-Tab: 1`. Requests with a missing or wrong value get `403` before any other check. The API does not enable credentialed CORS. JSON bodies only, `Content-Type: application/json`, request bodies capped at 8 MiB. Errors are `{"error": "<code>", "message": "..."}`.
+All `/api/*` requests must carry the header `X-Family-Tab: 1`. Requests with a missing or wrong value get `403` before any other check. The API does not enable credentialed CORS. JSON bodies only, `Content-Type: application/json`, request bodies capped at 8 MiB. Errors are `{"error": "<code>", "message": "..."}`; the session and sign-out handlers from go-commons answer `{"error": {"code": "<code>", "message": "..."}}`, and the client reads both.
 
 Unauthenticated endpoints:
 
@@ -112,7 +112,7 @@ Unauthenticated endpoints:
 | `GET /healthz` | Liveness, no header needed |
 | `GET /auth/login` | Starts the OIDC flow, sets the transaction cookie (path `/auth/callback`, 10 minutes), redirects to the provider |
 | `GET /auth/callback` | Completes the flow, consumes the transaction, sets the session cookie, redirects to `/` |
-| `POST /api/logout` | Revokes the session named by the cookie if any, clears the cookie, always `204`, even when the session was already missing or expired |
+| `POST /api/logout` | Revokes the session named by the cookie if any, clears the cookie, `204` even when the session was already missing or expired. If the session cannot be revoked, a `5xx` keeps the cookie and the client asks again on its next sync |
 | `GET /.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` | OAuth protected resource metadata for `/mcp`, no header needed |
 
 Authenticated endpoints (without a valid session, `401` with error code `unauthenticated`):

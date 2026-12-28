@@ -59,12 +59,16 @@ export function createApi(fetcher: typeof fetch = globalThis.fetch.bind(globalTh
       const redirect = authRedirect && (response.type === "opaqueredirect" ||
         (response.status >= 300 && response.status < 400));
       if (!response.ok && !redirect) {
-        const error = await response.json().catch(() => {
+        const body = await response.json().catch(() => {
           controller.signal.throwIfAborted();
           return null;
         });
-        throw new ServerError(response.status, error?.error ?? "http_error",
-          error?.message ?? `Server returned HTTP ${response.status}.`);
+        // go-commons handlers nest the code and message under error.
+        const nested = typeof body?.error === "object" && body.error !== null;
+        const code = nested ? body.error.code : body?.error;
+        const text = nested ? body.error.message : body?.message;
+        throw new ServerError(response.status, code ?? "http_error",
+          text ?? `Server returned HTTP ${response.status}.`);
       }
       try {
         return await decode(response);

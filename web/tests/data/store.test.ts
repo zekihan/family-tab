@@ -663,7 +663,7 @@ test("offline sign-out purges atomically, guards stale writers, and only logs ou
   assert.equal(reloaded.getSnapshot().sync.needsSignIn, true);
 });
 
-test("network logout failures retry, HTTP failures stop further requests", async () => {
+test("network logout failures retry, rejected logouts stop further requests", async () => {
   const { store, clock, server } = harness();
   await store.start();
   clock.online = false;
@@ -674,14 +674,45 @@ test("network logout failures retry, HTTP failures stop further requests", async
     assert.equal(path, "/api/logout");
     attempts += 1;
     if (attempts === 1) throw new TypeError("Disconnected");
-    return Response.json({ error: "internal", message: "Server failure" }, { status: 500 });
+    return Response.json({ error: "forbidden", message: "Not allowed" }, { status: 403 });
   };
   await store.syncNow();
   await store.syncNow();
   await store.syncNow();
   assert.equal(attempts, 2);
-  assert.equal(store.getSnapshot().sync.lastError, "Server failure");
+  assert.equal(store.getSnapshot().sync.lastError, "Not allowed");
   assert.equal(store.getSnapshot().sync.signOutPending, true);
+});
+
+test("sign-out is tried again after a server failure, also after a reload", async () => {
+  const { store, server, createAnother, dbName } = harness();
+  await store.start();
+  let attempts = 0;
+  let status = 500;
+  server.hook.fetch = async path => {
+    if (path !== "/api/logout") return undefined;
+    attempts += 1;
+    return status === 204 ? new Response(null, { status })
+      : Response.json({ error: { code: "internal", message: "Could not sign out." } }, { status });
+  };
+  assert.deepEqual(await store.signOut(), { status: "signedOut", pendingLogout: true });
+  assert.equal(attempts, 1);
+  assert.equal(store.getSnapshot().sync.lastError, "Could not sign out.");
+  assert.equal(store.getSnapshot().sync.signOutPending, true);
+  status = 503;
+  await store.syncNow();
+  assert.equal(attempts, 2);
+  assert.equal(store.getSnapshot().sync.signOutPending, true);
+  status = 204;
+  const reloaded = createAnother();
+  await reloaded.start();
+  assert.equal(attempts, 3);
+  assert.equal(reloaded.getSnapshot().sync.signOutPending, false);
+  assert.equal(reloaded.getSnapshot().sync.needsSignIn, true);
+  assert.equal((await readLocal(await openLedger(dbName))).meta.signedOut, undefined);
+  await reloaded.syncNow();
+  await store.syncNow();
+  assert.equal(attempts, 3);
 });
 
 test("sign-out discards in-flight snapshot results and serializes logout", async () => {

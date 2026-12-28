@@ -312,7 +312,8 @@ export function createStore(options: StoreOptions = {}) {
       await finishLogout(requireDB(), currentEpoch);
       announce("change");
     } catch (error) {
-      if (!(error instanceof NetworkError)) {
+      // A server failure is temporary, so the next sync asks again.
+      if (!(error instanceof NetworkError || (error instanceof ServerError && error.status >= 500))) {
         await finishLogout(requireDB(), currentEpoch, message(error));
         announce("change");
       }
