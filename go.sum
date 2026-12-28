@@ -66,8 +66,8 @@ github.com/valyala/histogram v1.2.0 h1:wyYGAZZt3CpwUiIb9AU/Zbllg1llXyrtApRS815OL
 github.com/valyala/histogram v1.2.0/go.mod h1:Hb4kBwb4UxsaNbbbh+RRz8ZR6pdodR57tzWUS3BUzXY=
 github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
 github.com/yosida95/uritemplate/v3 v3.0.2/go.mod h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4=
-github.com/zekihan/go-commons v1.5.0 h1:V/nw2AJk9RsFhQISHK26r+G1oK1yvEQGT/2dLIFxKlo=
-github.com/zekihan/go-commons v1.5.0/go.mod h1:fKfarE2gYud4rlWCE/pZhWQ8CfKmZxamjKDzmByK2oQ=
+github.com/zekihan/go-commons v1.6.0 h1:ROJnmO2Ty5RmDBIuVXPg5toSgpEO86ErF6aj7G4MefQ=
+github.com/zekihan/go-commons v1.6.0/go.mod h1:fKfarE2gYud4rlWCE/pZhWQ8CfKmZxamjKDzmByK2oQ=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 golang.org/x/mod v0.43.0 h1:MFuq5J6s35W9D3IjkwyWc9vHh0nENOrt5K8Iof4ofmg=
