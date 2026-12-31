@@ -670,6 +670,29 @@ export function createStore(options: StoreOptions = {}) {
       undoPeople(row, state.snapshot ?? emptyRecords, records).includes(personId));
   }
 
+  // Validate in replay order so an invalid change holds its dependents out of
+  // the ledger in the same local transaction that released them.
+  function revalidateDependents(
+    state: LocalState, time: number, changed: QueueEntry[], reason: string, waiting?: ReadonlyMap<string, string[]>,
+  ) {
+    if (!changed.length && !waiting?.size) return;
+    const synced = state.snapshot ?? emptyRecords;
+    const affected = changed.map(entry => ({
+      ...entry, people: [...entry.people, ...affectedPeople(synced, entry.op)],
+    }));
+    const { excluded } = replay(synced, state.queue, time, (before, after, entry) => {
+      if (!waiting?.has(entry.op.id) &&
+          !affected.some(earlier => earlier.order < entry.order && related(earlier, entry))) return null;
+      affected.push(entry);
+      const zone = after.settings?.timeZone ?? before.settings?.timeZone ?? "UTC";
+      const error = rules.validateChange(before, after, entry.op, rules.todayIn(zone, time));
+      return error && { ...error, reason: `${reason} ${error.reason}` };
+    });
+    const held = new Map(excluded.filter(entry => entry.state === "needsReview" && entry.ruleError)
+      .map(entry => [entry.op.id, entry]));
+    state.queue = state.queue.map(entry => entry.state === "needsReview" ? entry : held.get(entry.op.id) ?? entry);
+  }
+
   /** Cancel a deletion within its undo window, including pending deletions of its parents. */
   async function undo(opId: string): Promise<boolean> {
     const removed = await changeLocal(requireDB(), epoch, state => {
@@ -688,22 +711,7 @@ export function createStore(options: StoreOptions = {}) {
           entry.op.recordId === personId)
       );
       state.queue = state.queue.filter(entry => !cancelled.includes(entry));
-      // Validate related changes in replay order so a newly invalid change
-      // holds its dependents out of the ledger before it is published.
-      const synced = state.snapshot ?? emptyRecords;
-      const affected = cancelled.map(entry => ({
-        ...entry, people: [...entry.people, ...affectedPeople(synced, entry.op)],
-      }));
-      const { excluded } = replay(synced, state.queue, time, (before, after, entry) => {
-        if (!affected.some(earlier => earlier.order < entry.order && related(earlier, entry))) return null;
-        affected.push(entry);
-        const zone = after.settings?.timeZone ?? before.settings?.timeZone ?? "UTC";
-        const error = rules.validateChange(before, after, entry.op, rules.todayIn(zone, time));
-        return error && { ...error, reason: `Undoing the deletion made this change invalid. ${error.reason}` };
-      });
-      const held = new Map(excluded.filter(entry => entry.state === "needsReview" && entry.ruleError)
-        .map(entry => [entry.op.id, entry]));
-      state.queue = state.queue.map(entry => held.get(entry.op.id) ?? entry);
+      revalidateDependents(state, time, cancelled, "Undoing the deletion made this change invalid.");
       return true;
     });
     if (removed) await changed();
@@ -729,12 +737,19 @@ export function createStore(options: StoreOptions = {}) {
       }
       const remaining = state.queue.filter(entry => entry !== row);
       const done: SaveResult = { status: "saved", opId, recordId: original.recordId };
+      const time = now();
+      const { waiting, reviewWaiting } = replay(state.snapshot, state.queue, time);
+      function resolve(queue: QueueEntry[], replacement?: Operation) {
+        state.queue = queue;
+        // An edited replacement can affect a different person as well as releasing waiting changes.
+        const changed = replacement ? queue.filter(entry => entry.op.id === replacement.id) : [];
+        revalidateDependents(state, time, changed, "This change is no longer valid after review.", waiting);
+      }
       if (action === "discard" || action === "keepServer") {
-        state.queue = remaining;
+        resolve(remaining);
         return done;
       }
-      const time = now();
-      if (replay(state.snapshot, state.queue, time).reviewWaiting.has(opId)) {
+      if (reviewWaiting.has(opId)) {
         return invalid("Wait for the earlier changes to be resolved.");
       }
       if (action === "confirmAlreadyReturned" && (original.recordType !== "payout" || original.kind === "delete")) {
@@ -756,7 +771,7 @@ export function createStore(options: StoreOptions = {}) {
       if (original.kind === "delete") {
         if (newPerson) return invalid("A new person can only be added when saving a purchase.");
         if (!current) {
-          state.queue = remaining;
+          resolve(remaining);
           return done;
         }
         op = { ...base, kind: "delete", baseVersion: current.version, preImage: current };
@@ -790,12 +805,12 @@ export function createStore(options: StoreOptions = {}) {
         heldPayout = true;
       }
       if (result.status === "saved" || replacement) {
-        state.queue = state.queue.flatMap(entry => {
+        resolve(state.queue.flatMap(entry => {
           if (entry.op.id === opId) return replacement ? [replacement] : [];
           return [entry.dependencies?.includes(opId)
             ? { ...entry, dependencies: entry.dependencies.map(id => id === opId ? op.id : id) }
             : entry];
-        });
+        }), op);
       }
       return result;
     });

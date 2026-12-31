@@ -128,6 +128,129 @@ test("undoing a refund deletion holds an invalid price change and its dependents
     [[reduction.opId, []], [waiting.opId, [reduction.opId]]]);
 });
 
+test("keeping a server refund holds an invalid installment edit through reload, export and correction", async () => {
+  const { store, server, clock, createAnother } = harness({ rules: ledger });
+  const item = { ...purchase, totalMinor: 10_000, plan: "installments" as const, count: 3, firstDue: "2026-11-22", dueDay: 22 };
+  const returned = { ...refund, amountMinor: 6_000 };
+  const paid = { ...payment(), id: crypto.randomUUID(), version: "initial-payment", amountMinor: 1_500 };
+  server.replace({ ...initial(), purchases: [item], refunds: [returned], payments: [paid] });
+  await store.start();
+  clock.online = false;
+  const change = await store.updateRecord("refund", returned.id, token(store, returned), { amountMinor: 1_000 });
+  const price = await store.updateRecord("purchase", item.id, token(store, item), { totalMinor: 4_000 });
+  const note = await store.updateRecord("payment", paid.id, token(store, paid), { note: "Checked" });
+  const independent = await store.createRecord("payment", payment(other.id));
+  assert.equal(change.status, "saved");
+  assert.equal(price.status, "saved");
+  assert.equal(note.status, "saved");
+  assert.equal(independent.status, "saved");
+
+  const current = { ...returned, version: "server-edit", note: "Confirmed" };
+  server.replace({ ...server.snapshot, revision: 4, refunds: [current] });
+  server.result.decide = op => op.id === change.opId ? { status: "conflict", code: "conflict", current } : undefined;
+  clock.online = true;
+  await store.syncNow();
+  const [conflict] = store.getSnapshot().reviewItems;
+  assert.deepEqual(conflict.waiting.map(op => op.id), [price.opId, note.opId]);
+  assert.equal(server.snapshot.payments[1].id, independent.recordId);
+
+  clock.online = false;
+  assert.equal((await store.keepServer(change.opId, conflict)).status, "saved");
+  const reopened = createAnother();
+  await reopened.start();
+  const view = reopened.getSnapshot();
+  const balance = view.ledger!.balances[person.id];
+  assert.deepEqual([balance.leftToPay, balance.credit], [2_500, 0]);
+  assert.deepEqual(view.records.purchases, [item]);
+  assert.deepEqual(view.records.payments[0], paid);
+  const [held] = view.reviewItems;
+  assert.equal(held.op.id, price.opId);
+  assert.equal(held.code, "refunds_exceed_total");
+  assert.deepEqual(held.waiting.map(op => op.id), [note.opId]);
+  const file = await reopened.exportBackup();
+  assert.deepEqual(file.unapplied.map(row => [row.op.id, row.dependencies]),
+    [[price.opId, []], [note.opId, [price.opId]]]);
+
+  clock.online = true;
+  await reopened.previewRestore(file);
+  await reopened.syncNow();
+  assert.equal(server.operations.length, 1);
+  const corrected = await reopened.editAndResubmit(price.opId, { totalMinor: 8_000 }, held);
+  assert.equal(corrected.status, "saved");
+  await reopened.syncNow();
+  assert.deepEqual(server.operations[1].items.map(item => item.op.id), [corrected.opId, note.opId]);
+  assert.equal(server.snapshot.payments[0].note, "Checked");
+  assert.equal(reopened.getSnapshot().ledger!.balances[person.id].leftToPay, 500);
+  assert.equal(reopened.getSnapshot().sync.pendingCount, 0);
+});
+
+test("discarding or replacing a held price rechecks later price changes", async t => {
+  for (const action of ["discard", "editAndResubmit"] as const) {
+    await t.test(action, async () => {
+      const { store, clock } = harness({ rules: ledger });
+      await store.start();
+      clock.online = false;
+      const removal = await store.deleteRecord("refund", refund.id, token(store, refund));
+      const first = await store.updateRecord("purchase", purchase.id, token(store, purchase), { totalMinor: 8 });
+      const opened = token(store, store.getSnapshot().records.purchases[0]);
+      const next = await store.updateRecord("purchase", purchase.id, opened, { totalMinor: 5 });
+      assert.equal(removal.status, "saved");
+      assert.equal(first.status, "saved");
+      assert.equal(next.status, "saved");
+      assert.equal(await store.undo(removal.opId), true);
+      const [held] = store.getSnapshot().reviewItems;
+      assert.equal(held.op.id, first.opId);
+      const result = action === "discard" ? await store.discard(first.opId)
+        : await store.editAndResubmit(first.opId, { totalMinor: 20 }, held);
+      assert.equal(result.status, "saved");
+      const { records, reviewItems } = store.getSnapshot();
+      assert.equal(records.purchases[0].totalMinor, action === "discard" ? purchase.totalMinor : 20);
+      assert.equal(reviewItems[0].op.id, next.opId);
+      assert.equal(reviewItems[0].code, "refunds_exceed_total");
+      assert.equal(reviewItems[0].waitingOnEarlier, action === "editAndResubmit");
+    });
+  }
+});
+
+test("moving a purchase during review rechecks a later payout for the new owner", async () => {
+  const { store, server, clock } = harness({ rules: ledger });
+  const paid = { ...payment(other.id), id: crypto.randomUUID(), version: "paid" };
+  server.replace({ ...initial(), payments: [paid] });
+  await store.start();
+  clock.online = false;
+  const edit = await store.updateRecord("purchase", purchase.id, token(store, purchase), { note: "Checked" });
+  assert.equal(edit.status, "saved");
+  const current = { ...purchase, version: "server-edit", note: "Confirmed" };
+  server.replace({ ...server.snapshot, revision: 4, purchases: [current] });
+  server.result.decide = op => op.id === edit.opId ? { status: "conflict", code: "conflict", current } : undefined;
+  clock.online = true;
+  await store.syncNow();
+
+  clock.online = false;
+  const payout = await store.createRecord("payout", { personId: other.id, amountMinor: 50, paidOutOn: paid.paidOn, note: null });
+  assert.equal(payout.status, "saved");
+  const [conflict] = store.getSnapshot().reviewItems;
+  assert.deepEqual(conflict.waiting, []);
+  const moved = await store.editAndResubmit(edit.opId, { personId: other.id }, conflict);
+  assert.equal(moved.status, "saved");
+  const { records, reviewItems } = store.getSnapshot();
+  assert.equal(records.purchases[0].personId, other.id);
+  assert.deepEqual(records.payouts, []);
+  assert.equal(reviewItems[0].op.id, payout.opId);
+  assert.equal(reviewItems[0].code, "payout_exceeds_credit");
+  assert.equal(reviewActions(reviewItems[0]).confirmPayout, true);
+
+  clock.online = true;
+  await store.syncNow();
+  assert.deepEqual(server.operations[1].items.map(item => item.op.id), [moved.opId]);
+  const [held] = store.getSnapshot().reviewItems;
+  assert.equal((await store.confirmAlreadyReturned(held.op.id, held)).status, "saved");
+  await store.syncNow();
+  assert.equal(server.operations[2].items[0].op.alreadyReturned, true);
+  assert.equal(server.snapshot.payouts[0].id, payout.recordId);
+  assert.equal(store.getSnapshot().sync.pendingCount, 0);
+});
+
 test("applied ops clear; rejection and conflict block their dependents while unrelated ops sync", async () => {
   const { store, clock, server } = harness();
   await store.start();

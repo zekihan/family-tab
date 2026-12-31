@@ -204,7 +204,7 @@ func (svc *service) write(
 
 		result := &response.Results[0]
 		if result.Status == protocol.StatusApplied {
-			return svc.load(ctx)
+			return svc.loadAfterCommit(ctx, op)
 		}
 
 		held := result.Status == protocol.StatusHeld
@@ -216,6 +216,24 @@ func (svc *service) write(
 	}
 
 	return nil, fail("The change could not be committed.")
+}
+
+// Only retry the read. Repeating the tool call would create a new operation ID.
+func (svc *service) loadAfterCommit(ctx context.Context, op *protocol.Operation) (*state, error) {
+	after, err := svc.load(ctx)
+	if err != nil && ctx.Err() == nil {
+		after, err = svc.load(ctx)
+	}
+
+	if err != nil {
+		return nil, fail(
+			"The change was committed (%s ID %s), but the updated ledger could not be read. "+
+				"Do not repeat the write. Check the ledger in the app.",
+			op.RecordType, op.RecordID,
+		)
+	}
+
+	return after, nil
 }
 
 func rejection(result *protocol.OpResult) error {

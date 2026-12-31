@@ -4,11 +4,13 @@
 package mcp
 
 import (
+	"context"
 	"net/http"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/zekihan/family-tab/internal/protocol"
 	"github.com/zekihan/family-tab/internal/syncsvc"
 )
 
@@ -34,8 +36,18 @@ type Deps struct {
 	Version string
 }
 
+type ledgerService interface {
+	Snapshot(ctx context.Context) (*protocol.Snapshot, error)
+	Apply(
+		ctx context.Context,
+		req *protocol.OpsRequest,
+		source string,
+	) (*protocol.OpsResponse, error)
+	CreatedAt(ctx context.Context, opID, recordType, recordID string) (time.Time, bool, error)
+}
+
 type service struct {
-	ledger *syncsvc.Service
+	ledger ledgerService
 	now    func() time.Time
 }
 
